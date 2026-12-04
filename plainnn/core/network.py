@@ -19,7 +19,7 @@ from plainnn.core.activations import (
     softmax,
 )
 from plainnn.core.initializers import INIT_NAMES, init_weights, resolve_init, zero_bias
-from plainnn.core.losses import LOSS_FOR_OUTPUT
+from plainnn.core.losses import LOSS_FOR_OUTPUT, compute_loss, output_delta
 
 __all__ = ["Network"]
 
@@ -38,7 +38,8 @@ class Network:
     """A fully connected feed-forward network.
 
     The class owns the parameters of the network and evaluates the forward
-    pass. Training, backward propagation and persistence are separate
+    pass. The backward pass and the plain gradient descent step live here as
+    well; the training loop and the persistence are separate
     responsibilities and are not implemented here.
     """
 
@@ -224,6 +225,122 @@ class Network:
         self.activations = activations
         self.last_input = matrix
         return current
+
+    def backward(self, y: np.ndarray) -> Tuple[List[np.ndarray], List[np.ndarray]]:
+        """Compute the gradients of the loss with respect to the parameters.
+
+        The caches of the last :meth:`forward` call are used, so the forward
+        pass must run before this method. The output delta comes from
+        :func:`plainnn.core.losses.output_delta` (DOCS.md 9.3), the hidden
+        deltas apply the derivative of the layer's own activation at every
+        layer (DOCS.md 9.4) and the gradients are averaged over the batch
+        (DOCS.md 9.5).
+
+        Args:
+            y: Target matrix of shape ``(classes, m)``; one column per sample.
+
+        Returns:
+            A tuple ``(grad_weights, grad_biases)``. The lists have one
+            entry per layer and the entries have the shapes of
+            :attr:`weights` and :attr:`biases`.
+
+        Raises:
+            RuntimeError: If no forward pass has been run yet.
+            ValueError: If the shape of ``y`` does not match the output of the
+                last forward pass.
+        """
+        if self.last_input is None or not self.activations:
+            raise RuntimeError("backward() requires a preceding forward() call")
+        targets = np.asarray(y, dtype=float)
+        y_hat = self.activations[-1]
+        if targets.shape != y_hat.shape:
+            raise ValueError(
+                "y must have shape {0}, got {1}".format(y_hat.shape, targets.shape)
+            )
+
+        layer_count = len(self.weights)
+        m = int(y_hat.shape[1])
+        hidden_prime = HIDDEN_ACTIVATIONS[self.hidden_activation][1]
+
+        deltas: List[Optional[np.ndarray]] = [None] * layer_count
+        deltas[layer_count - 1] = output_delta(
+            self.output_activation,
+            self.pre_activations[-1],
+            y_hat,
+            targets,
+        )
+        for index in range(layer_count - 2, -1, -1):
+            propagated = self.weights[index + 1].T @ deltas[index + 1]
+            deltas[index] = propagated * hidden_prime(self.pre_activations[index])
+
+        inputs = [self.last_input] + list(self.activations[:-1])
+        grad_weights: List[np.ndarray] = []
+        grad_biases: List[np.ndarray] = []
+        for index in range(layer_count):
+            delta = deltas[index]
+            if delta is None:
+                raise RuntimeError("the backward pass did not produce all deltas")
+            grad_weights.append((delta @ inputs[index].T) / m)
+            grad_biases.append(delta.sum(axis=1, keepdims=True) / m)
+        return grad_weights, grad_biases
+
+    def apply_gradients(
+        self,
+        grad_weights: Sequence[np.ndarray],
+        grad_biases: Sequence[np.ndarray],
+        lr: float,
+    ) -> None:
+        """Apply one plain gradient descent step to the parameters.
+
+        The parameters are updated in place:
+        ``W_l <- W_l - lr * dJ/dW_l`` and ``b_l <- b_l - lr * dJ/db_l``.
+
+        Args:
+            grad_weights: Gradients of the weights, as returned by
+                :meth:`backward`.
+            grad_biases: Gradients of the biases, as returned by
+                :meth:`backward`.
+            lr: Learning rate.
+
+        Raises:
+            ValueError: If the number of gradients does not match the number
+                of layers or if a gradient has the wrong shape.
+        """
+        layer_count = len(self.weights)
+        if len(grad_weights) != layer_count or len(grad_biases) != layer_count:
+            raise ValueError(
+                "gradients must contain {0} entries".format(layer_count)
+            )
+        rate = float(lr)
+        for index in range(layer_count):
+            weight_gradient = np.asarray(grad_weights[index], dtype=float)
+            bias_gradient = np.asarray(grad_biases[index], dtype=float)
+            if weight_gradient.shape != self.weights[index].shape:
+                raise ValueError(
+                    "grad_weights[{0}] must have shape {1}, got {2}".format(
+                        index, self.weights[index].shape, weight_gradient.shape
+                    )
+                )
+            if bias_gradient.shape != self.biases[index].shape:
+                raise ValueError(
+                    "grad_biases[{0}] must have shape {1}, got {2}".format(
+                        index, self.biases[index].shape, bias_gradient.shape
+                    )
+                )
+            self.weights[index] -= rate * weight_gradient
+            self.biases[index] -= rate * bias_gradient
+
+    def loss(self, y_hat: np.ndarray, y: np.ndarray) -> float:
+        """Return the loss of the network's fixed activation/loss pair.
+
+        Args:
+            y_hat: Predictions of shape ``(classes, m)``.
+            y: Targets of shape ``(classes, m)``.
+
+        Returns:
+            The loss averaged over the samples.
+        """
+        return compute_loss(self.output_activation, y_hat, y)
 
     def predict_scores(self, x: np.ndarray) -> np.ndarray:
         """Return the network output without keeping the forward caches.
