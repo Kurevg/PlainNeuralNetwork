@@ -4,6 +4,72 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import Any, Callable, Dict, Optional, Sequence
+
+from plainnn.plotting import MatplotlibMissingError
+from plainnn.storage.model_io import ModelFileError
+from plainnn.ui import CliError
+
+__all__ = [
+    "build_parser",
+    "add_dataset_loading_options",
+    "add_model_option",
+    "add_common_flags",
+    "run_command",
+    "main",
+]
+
+
+COMMANDS: Dict[str, Callable[..., object]] = {}
+
+
+def add_dataset_loading_options(parser: argparse.ArgumentParser) -> None:
+    """Add the shared dataset loading options to a subparser.
+
+    Args:
+        parser: The subparser to extend.
+    """
+    group = parser.add_argument_group("dataset loading options")
+    group.add_argument(
+        "--resize",
+        action="store_true",
+        help="Stretch images to the model size instead of skipping them",
+    )
+    group.add_argument(
+        "--label-from",
+        choices=["name", "folder"],
+        default="name",
+        help="Where the class label comes from",
+    )
+
+
+def add_model_option(parser: argparse.ArgumentParser) -> None:
+    """Add the ``--model`` option to a subparser.
+
+    Args:
+        parser: The subparser to extend.
+    """
+    group = parser.add_argument_group("model")
+    group.add_argument("--model", metavar="PATH", help="Path of the model file")
+
+
+def add_common_flags(parser: argparse.ArgumentParser) -> None:
+    """Add the shared confirmation flags to a subparser.
+
+    Args:
+        parser: The subparser to extend.
+    """
+    group = parser.add_argument_group("common flags")
+    group.add_argument(
+        "--yes",
+        action="store_true",
+        help="Answer confirmation questions affirmatively without asking",
+    )
+    group.add_argument(
+        "--no-input",
+        action="store_true",
+        help="Disable questions",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -12,14 +78,66 @@ def build_parser() -> argparse.ArgumentParser:
         prog="cli.py",
         description="PlainNeuralNetwork: train and inspect a small neural network.",
     )
+    subparsers = parser.add_subparsers(dest="command", required=False)
+    for name, help_text in (
+        ("init", "create a model without training"),
+        ("train", "run one training session"),
+        ("evaluate", "measure quality on a dataset"),
+        ("run", "run one input through the network"),
+        ("info", "inspect a model"),
+    ):
+        subparser = subparsers.add_parser(name, help=help_text)
+        add_model_option(subparser)
+        add_common_flags(subparser)
+        if name in ("init", "train", "evaluate"):
+            add_dataset_loading_options(subparser)
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def run_command(func: Callable[..., object], *args: Any, **kwargs: Any) -> int:
+    """Run a command handler and turn user errors into a short message.
+
+    Args:
+        func: The command handler to call.
+        args: Positional arguments of the handler.
+        kwargs: Keyword arguments of the handler.
+
+    Returns:
+        ``0`` on success.
+
+    Raises:
+        Exception: Any exception that is not an expected user error.
+    """
+    try:
+        func(*args, **kwargs)
+    except (
+        CliError,
+        ValueError,
+        FileNotFoundError,
+        ModelFileError,
+        MatplotlibMissingError,
+    ) as error:
+        print("Error: {0}".format(error), file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
     """Run the command-line interface and return the process exit code."""
     parser = build_parser()
-    parser.parse_args(argv)
-    return 0
+    args = parser.parse_args(argv)
+    command = getattr(args, "command", None)
+    if command is None:
+        parser.print_help()
+        return 2
+    handler = COMMANDS.get(command)
+    if handler is None:
+        print(
+            "Error: command '{0}' is not available yet".format(command),
+            file=sys.stderr,
+        )
+        return 1
+    return run_command(handler, args)
 
 
 if __name__ == "__main__":
