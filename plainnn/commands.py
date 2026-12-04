@@ -9,13 +9,23 @@ from __future__ import annotations
 import builtins
 import os
 import secrets
+import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, List, Sequence, Tuple
 
 import numpy as np
 
+from plainnn import plotting
+from plainnn.core.metrics import (
+    accuracy,
+    dataset_loss,
+    format_accuracy,
+    predict_classes,
+)
 from plainnn.core.network import Network
-from plainnn.loaders import load_dataset
+from plainnn.core.trainer import train
+from plainnn.loaders import DEFAULT_IMAGE_SIZE, load_dataset
 from plainnn.storage.model_io import ModelMeta, load_model, save_model
 from plainnn.ui import (
     CliError,
@@ -27,7 +37,7 @@ from plainnn.ui import (
     resolve_params,
 )
 
-__all__ = ["cmd_init", "cmd_info", "DEFAULT_DATASET"]
+__all__ = ["cmd_init", "cmd_train", "cmd_info", "DEFAULT_DATASET"]
 
 
 #: The directory that holds ``cli.py`` and the example dataset.
@@ -43,6 +53,30 @@ _INIT_NAMES = ("xavier", "he", "auto")
 _DEFAULT_HIDDEN = "20 20"
 _DEFAULT_SIZE = "32x32"
 _DEFAULT_SEED_LIMIT = 2 ** 31 - 1
+
+_DEFAULT_LR = 0.1
+_DEFAULT_EPOCHS = 100
+_DEFAULT_BATCH_SIZE = 1
+_DEFAULT_LOG_EVERY = 10
+
+_LOSS_LABELS = {"mse": "MSE", "cross_entropy": "cross-entropy"}
+
+_MODEL_LINE = "Model:      "
+_DATASET_LINE = "Dataset:    "
+_NETWORK_LINE = "Network:    "
+_ACTIVATION_LINE = "Hidden activation: "
+_OUTPUT_LINE = "Output:     "
+_TRAINING_LINE = "Training:   "
+_PREPROCESSING_LINE = "Preprocessing: "
+
+_RUNNING_MEAN_NOTE = (
+    "Epoch lines show the running mean loss during the epoch "
+    "(weights change while it is computed)."
+)
+
+_RESULT_HEADER = (
+    "Result (loss and accuracy measured on the whole dataset with fixed weights)"
+)
 
 
 def _input_is_replaced() -> bool:
@@ -358,4 +392,317 @@ def cmd_info(args: Any) -> int:
     print("Initialization: {0}".format(meta.init))
     print("Seed: {0}".format(meta.seed))
     print("Trained epochs: {0}".format(meta.trained_epochs))
+    return 0
+
+
+def _training_line(
+    epochs: int,
+    batch_size: int,
+    lr: float,
+    shuffle: bool,
+    n_samples: int,
+) -> str:
+    """Return the line that describes the parameters of the session.
+
+    Args:
+        epochs: Number of epochs of the session.
+        batch_size: Number of samples per update.
+        lr: Learning rate.
+        shuffle: Whether the samples are shuffled between epochs.
+        n_samples: Number of samples of the dataset.
+
+    Returns:
+        The text of the line, for example
+        ``Training:   epochs 100 | batch size 1 (online SGD) | learning rate 0.1 | shuffle on``.
+    """
+    if batch_size == 1:
+        mode = "online SGD"
+    elif batch_size >= n_samples:
+        mode = "full batch"
+    else:
+        mode = "mini-batch"
+    return "{0}epochs {1} | batch size {2} ({3}) | learning rate {4} | shuffle {5}".format(
+        _TRAINING_LINE,
+        epochs,
+        batch_size,
+        mode,
+        lr,
+        "on" if shuffle else "off",
+    )
+
+
+def _preprocessing_line(meta: ModelMeta) -> str:
+    """Return the preprocessing line of an image model.
+
+    Args:
+        meta: The metadata of the model.
+
+    Returns:
+        The text of the line, for example
+        ``Preprocessing: 32x32, grayscale, invert on``.
+    """
+    size = meta.image_size or DEFAULT_IMAGE_SIZE
+    return "{0}{1}x{2}, grayscale, invert {3}".format(
+        _PREPROCESSING_LINE,
+        int(size[0]),
+        int(size[1]),
+        "on" if meta.invert else "off",
+    )
+
+
+def _result_block(
+    loss_before: float,
+    loss_after: float,
+    accuracy_before: str,
+    accuracy_after: str,
+    epochs_before: int,
+    epochs_after: int,
+    seconds: float,
+) -> str:
+    """Return the result block printed after a training session.
+
+    Args:
+        loss_before: Loss of the model before the session.
+        loss_after: Loss of the model after the session.
+        accuracy_before: Accuracy before the session.
+        accuracy_after: Accuracy after the session.
+        epochs_before: Number of trained epochs before the session.
+        epochs_after: Number of trained epochs after the session.
+        seconds: Duration of the session in seconds.
+
+    Returns:
+        The text of the block.
+    """
+    lines = [
+        _RESULT_HEADER,
+        "  Loss:            {0:.4f} -> {1:.4f}".format(loss_before, loss_after),
+        "  Accuracy:        {0} -> {1}".format(accuracy_before, accuracy_after),
+        "  Trained epochs:  {0} -> {1}".format(epochs_before, epochs_after),
+        "  Time:            {0:.1f} s".format(seconds),
+    ]
+    return "\n".join(lines)
+
+
+def cmd_train(args: Any) -> int:
+    """Run one training session on an existing model file (DOCS.md 6.2).
+
+    Args:
+        args: The parsed command line arguments.
+
+    Returns:
+        ``0`` on success, also when the user declines to save the weights.
+    """
+    no_input = bool(getattr(args, "no_input", False))
+    interactive = _interactive(args)
+
+    resolved = resolve_params(
+        {
+            "dataset": getattr(args, "dataset", None),
+            "model": getattr(args, "model", None),
+        },
+        [
+            ParamSpec("dataset", "Dataset path", required=True, kind="text"),
+            ParamSpec("model", "Model file", required=True, kind="text"),
+        ],
+        interactive=interactive,
+        no_input=no_input,
+    )
+    dataset_path = str(resolved["dataset"])
+    model_path = str(resolved["model"])
+
+    if not os.path.exists(model_path):
+        raise CliError(
+            "model file not found: {0}; create it with 'init' first".format(model_path)
+        )
+
+    options = resolve_params(
+        {
+            "lr": getattr(args, "lr", None),
+            "epochs": getattr(args, "epochs", None),
+            "batch_size": getattr(args, "batch_size", None),
+            "log_every": getattr(args, "log_every", None),
+        },
+        [
+            ParamSpec("lr", "Learning rate", default=_DEFAULT_LR, kind="float"),
+            ParamSpec("epochs", "Epochs", default=_DEFAULT_EPOCHS, kind="int"),
+            ParamSpec(
+                "batch_size", "Batch size", default=_DEFAULT_BATCH_SIZE, kind="int"
+            ),
+            ParamSpec("log_every", "Log every", default=_DEFAULT_LOG_EVERY, kind="int"),
+        ],
+        interactive=interactive,
+        no_input=no_input,
+    )
+
+    lr = float(options["lr"])
+    epochs = int(options["epochs"])
+    batch_size = int(options["batch_size"])
+    log_every = int(options["log_every"])
+    shuffle = not bool(getattr(args, "no_shuffle", False))
+
+    if lr <= 0.0:
+        raise CliError("learning rate must be a positive number")
+    if epochs < 1:
+        raise CliError("epochs must be at least 1")
+    if batch_size < 1:
+        raise CliError("batch size must be at least 1")
+    if log_every < 1:
+        raise CliError("log interval must be at least 1")
+
+    network, meta = load_model(model_path)
+
+    size = meta.image_size or DEFAULT_IMAGE_SIZE
+    try:
+        dataset = load_dataset(
+            dataset_path,
+            size=size,
+            invert=bool(meta.invert),
+            resize=bool(getattr(args, "resize", False)),
+            label_from=str(getattr(args, "label_from", None) or "name"),
+            classes=list(meta.classes),
+        )
+    except ValueError as error:
+        raise CliError(str(error)) from error
+
+    model_inputs = int(network.layer_sizes[0])
+    if dataset.n_inputs != model_inputs:
+        raise CliError(
+            "dataset has {0} inputs but the model expects {1}".format(
+                dataset.n_inputs, model_inputs
+            )
+        )
+    if dataset.n_outputs != int(network.layer_sizes[-1]):
+        raise CliError(
+            "dataset has {0} classes but the model has {1} outputs".format(
+                dataset.n_outputs, int(network.layer_sizes[-1])
+            )
+        )
+    if batch_size > dataset.n_samples:
+        raise CliError(
+            "batch size {0} is larger than the dataset ({1} samples)".format(
+                batch_size, dataset.n_samples
+            )
+        )
+
+    epochs_before = int(meta.trained_epochs)
+    seed = 0 if meta.seed is None else int(meta.seed)
+
+    print(
+        "{0}{1} (trained epochs so far: {2}, seed: {3})".format(
+            _MODEL_LINE, model_path, epochs_before, seed
+        )
+    )
+    dataset_summary = format_dataset_summary(dataset)
+    print("{0}{1}".format(_DATASET_LINE, dataset_summary.split(": ", 1)[-1]))
+    print(
+        "{0}{1}".format(
+            _NETWORK_LINE, " -> ".join(str(size) for size in network.layer_sizes)
+        )
+    )
+    print("{0}{1}".format(_ACTIVATION_LINE, network.hidden_activation))
+    print(
+        "{0}{1} + {2} loss (fixed pair)".format(
+            _OUTPUT_LINE,
+            network.output_activation,
+            _LOSS_LABELS.get(network.loss_name, network.loss_name),
+        )
+    )
+    if meta.input_kind == "image":
+        print(_preprocessing_line(meta))
+    print(_training_line(epochs, batch_size, lr, shuffle, dataset.n_samples))
+
+    assume_yes = bool(getattr(args, "yes", False))
+    if not assume_yes and not interactive:
+        raise CliError(
+            "cannot ask 'Save weights to {0}?' without a terminal: "
+            "pass --yes to confirm".format(model_path)
+        )
+    if bool(getattr(args, "plot", False)):
+        plotting.require_matplotlib()
+
+    x = dataset.x
+    y = dataset.one_hot()
+    true_index = [int(value) for value in dataset.y_idx]
+
+    loss_before = dataset_loss(network, x, y)
+    correct_before, total = accuracy(true_index, predict_classes(network, x))
+    accuracy_before = format_accuracy(correct_before, total)
+    print(
+        "Before training: loss {0:.4f} | accuracy {1}".format(loss_before, accuracy_before)
+    )
+
+    print("")
+    print(_RUNNING_MEAN_NOTE)
+
+    def _on_epoch(epoch: int, total_epochs: int, mean_loss: float) -> None:
+        """Print the progress line of one epoch."""
+        if epoch % log_every == 0 or epoch == total_epochs:
+            print(
+                "Epoch {0}/{1} | mean loss {2:.4f}".format(
+                    epoch, total_epochs, mean_loss
+                )
+            )
+
+    generator = np.random.default_rng([seed, epochs_before])
+    started = time.perf_counter()
+    history = train(
+        network,
+        x,
+        y,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        shuffle=shuffle,
+        rng=generator if shuffle else None,
+        on_epoch=_on_epoch,
+    )
+    seconds = time.perf_counter() - started
+
+    loss_after = dataset_loss(network, x, y)
+    correct_after, total_after = accuracy(true_index, predict_classes(network, x))
+    accuracy_after = format_accuracy(correct_after, total_after)
+    epochs_after = epochs_before + epochs
+
+    print("")
+    if loss_after > loss_before:
+        print("Warning: loss increased")
+    print(
+        _result_block(
+            loss_before,
+            loss_after,
+            accuracy_before,
+            accuracy_after,
+            epochs_before,
+            epochs_after,
+            seconds,
+        )
+    )
+
+    plot_out = getattr(args, "plot_out", None)
+    if plot_out:
+        plotting.save_plot(history, str(plot_out), title="Loss curve")
+        print("Plot saved to {0}".format(plot_out))
+
+    processes = []
+    if bool(getattr(args, "plot", False)):
+        processes.append(plotting.show_plot(history, title="Loss curve"))
+
+    print("")
+    confirmed = require_confirmation(
+        "Save weights to {0}?".format(model_path),
+        default=True,
+        assume_yes=assume_yes,
+        interactive=interactive,
+    )
+    if confirmed:
+        save_model(model_path, network, replace(meta, trained_epochs=epochs_after))
+        print("Model saved to {0}".format(model_path))
+    else:
+        print("Training discarded, {0} unchanged".format(model_path))
+
+    if processes:
+        if bool(getattr(args, "keep_plot_windows", False)):
+            setattr(args, "plot_processes", list(processes))
+        else:
+            plotting.wait_for_windows(processes)
     return 0

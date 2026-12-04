@@ -7,7 +7,7 @@ import sys
 from typing import Any, Callable, Dict, Optional, Sequence
 
 from plainnn.plotting import MatplotlibMissingError
-from plainnn.commands import cmd_info, cmd_init
+from plainnn.commands import cmd_info, cmd_init, cmd_train
 from plainnn.storage.model_io import ModelFileError
 from plainnn.ui import CliError
 
@@ -27,6 +27,7 @@ COMMANDS: Dict[str, Callable[..., object]] = {}
 def _register_commands() -> None:
     """Fill the command table with the implemented handlers."""
     COMMANDS["init"] = cmd_init
+    COMMANDS["train"] = cmd_train
     COMMANDS["info"] = cmd_info
 
 
@@ -128,6 +129,59 @@ def add_init_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_train_options(parser: argparse.ArgumentParser) -> None:
+    """Add the training options of ``train`` (DOCS.md 6.2).
+
+    Args:
+        parser: The subparser to extend.
+    """
+    group = parser.add_argument_group("training options")
+    group.add_argument(
+        "--lr",
+        type=float,
+        metavar="RATE",
+        help="Learning rate (default: 0.1)",
+    )
+    group.add_argument(
+        "--epochs",
+        type=int,
+        metavar="N",
+        help="Number of passes over the dataset (default: 100)",
+    )
+    group.add_argument(
+        "--batch-size",
+        type=int,
+        metavar="N",
+        help="Samples per update (default: 1, online SGD)",
+    )
+    group.add_argument(
+        "--no-shuffle",
+        action="store_true",
+        help="Disable shuffling between epochs",
+    )
+    group.add_argument(
+        "--log-every",
+        type=int,
+        metavar="N",
+        help="Print the loss every N epochs (default: 10)",
+    )
+    group.add_argument(
+        "--plot",
+        action="store_true",
+        help="Show the loss curve in a separate window",
+    )
+    group.add_argument(
+        "--plot-out",
+        metavar="FILE",
+        help="Save the loss curve to a file",
+    )
+    group.add_argument(
+        "--keep-plot-windows",
+        action="store_true",
+        help="Keep the plot windows open instead of waiting for them",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser for the command-line interface."""
     parser = argparse.ArgumentParser(
@@ -143,12 +197,12 @@ def build_parser() -> argparse.ArgumentParser:
         ("info", "inspect a model"),
     ):
         subparser = subparsers.add_parser(name, help=help_text)
-        if name == "init":
+        if name in ("init", "train", "evaluate"):
             subparser.add_argument(
                 "dataset",
                 nargs="?",
                 metavar="DATASET",
-                help="Dataset used to determine the inputs and the classes",
+                help="Dataset of the command",
             )
         add_model_option(subparser)
         add_common_flags(subparser)
@@ -156,6 +210,8 @@ def build_parser() -> argparse.ArgumentParser:
             add_dataset_loading_options(subparser)
         if name == "init":
             add_init_options(subparser)
+        if name == "train":
+            add_train_options(subparser)
     return parser
 
 
