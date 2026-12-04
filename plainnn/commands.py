@@ -19,17 +19,21 @@ import numpy as np
 from plainnn import plotting
 from plainnn.core.metrics import (
     accuracy,
+    confusion_matrix,
     dataset_loss,
     format_accuracy,
+    format_confusion,
     predict_classes,
 )
 from plainnn.core.network import Network
 from plainnn.core.trainer import train
-from plainnn.loaders import DEFAULT_IMAGE_SIZE, load_dataset
+from plainnn.loaders import DEFAULT_IMAGE_SIZE, ImageSizeError, load_dataset, load_image
 from plainnn.storage.model_io import ModelMeta, load_model, save_model
 from plainnn.ui import (
     CliError,
     ParamSpec,
+    ask_choice,
+    ask_text,
     format_config_block,
     format_dataset_summary,
     is_interactive,
@@ -37,7 +41,14 @@ from plainnn.ui import (
     resolve_params,
 )
 
-__all__ = ["cmd_init", "cmd_train", "cmd_info", "DEFAULT_DATASET"]
+__all__ = [
+    "cmd_init",
+    "cmd_train",
+    "cmd_evaluate",
+    "cmd_run",
+    "cmd_info",
+    "DEFAULT_DATASET",
+]
 
 
 #: The directory that holds ``cli.py`` and the example dataset.
@@ -77,6 +88,9 @@ _RUNNING_MEAN_NOTE = (
 _RESULT_HEADER = (
     "Result (loss and accuracy measured on the whole dataset with fixed weights)"
 )
+
+_ACCURACY_LINE = "Accuracy: "
+_VALUE_FORMAT = "{0:.3f}"
 
 
 def _input_is_replaced() -> bool:
@@ -705,4 +719,270 @@ def cmd_train(args: Any) -> int:
             setattr(args, "plot_processes", list(processes))
         else:
             plotting.wait_for_windows(processes)
+    return 0
+
+
+def _load_dataset_with_model(
+    dataset_path: str, meta: ModelMeta, args: Any
+) -> Any:
+    """Load a dataset with the preprocessing stored in the model.
+
+    Args:
+        dataset_path: Path of the dataset.
+        meta: The metadata of the model.
+        args: The parsed command line arguments.
+
+    Returns:
+        The loaded dataset.
+
+    Raises:
+        CliError: If the dataset cannot be loaded.
+    """
+    size = meta.image_size or DEFAULT_IMAGE_SIZE
+    try:
+        return load_dataset(
+            dataset_path,
+            size=size,
+            invert=bool(meta.invert),
+            resize=bool(getattr(args, "resize", False)),
+            label_from=str(getattr(args, "label_from", None) or "name"),
+            classes=list(meta.classes),
+        )
+    except ValueError as error:
+        raise CliError(str(error)) from error
+
+
+def _check_dataset_compatibility(dataset: Any, network: Network) -> None:
+    """Check that the dataset fits the model.
+
+    Args:
+        dataset: The loaded dataset.
+        network: The network of the model.
+
+    Raises:
+        CliError: If the number of inputs or of classes does not match.
+    """
+    model_inputs = int(network.layer_sizes[0])
+    if dataset.n_inputs != model_inputs:
+        raise CliError(
+            "dataset has {0} inputs but the model expects {1}".format(
+                dataset.n_inputs, model_inputs
+            )
+        )
+    model_outputs = int(network.layer_sizes[-1])
+    if dataset.n_outputs != model_outputs:
+        raise CliError(
+            "dataset has {0} classes but the model has {1} outputs".format(
+                dataset.n_outputs, model_outputs
+            )
+        )
+
+
+def cmd_evaluate(args: Any) -> int:
+    """Measure the quality of a model on a dataset (DOCS.md 6.3).
+
+    Args:
+        args: The parsed command line arguments.
+
+    Returns:
+        ``0`` on success.
+    """
+    no_input = bool(getattr(args, "no_input", False))
+    interactive = _interactive(args)
+
+    resolved = resolve_params(
+        {
+            "dataset": getattr(args, "dataset", None),
+            "model": getattr(args, "model", None),
+        },
+        [
+            ParamSpec("dataset", "Dataset path", required=True, kind="text"),
+            ParamSpec("model", "Model file", required=True, kind="text"),
+        ],
+        interactive=interactive,
+        no_input=no_input,
+    )
+    dataset_path = str(resolved["dataset"])
+    model_path = str(resolved["model"])
+
+    if not os.path.exists(model_path):
+        raise CliError(
+            "model file not found: {0}; create it with 'init' first".format(model_path)
+        )
+
+    network, meta = load_model(model_path)
+    dataset = _load_dataset_with_model(dataset_path, meta, args)
+    _check_dataset_compatibility(dataset, network)
+
+    print(format_dataset_summary(dataset))
+
+    true_index = [int(value) for value in dataset.y_idx]
+    predicted = predict_classes(network, dataset.x)
+    correct, total = accuracy(true_index, predicted)
+    print("{0}{1}".format(_ACCURACY_LINE, format_accuracy(correct, total)))
+
+    if bool(getattr(args, "confusion", False)):
+        matrix = confusion_matrix(true_index, predicted, len(meta.classes))
+        print(format_confusion(matrix, list(meta.classes)))
+    return 0
+
+
+def _parse_vector(text: str) -> List[float]:
+    """Parse a comma separated list of numbers.
+
+    Args:
+        text: The text of the vector.
+
+    Returns:
+        The values of the vector.
+
+    Raises:
+        CliError: If the text is empty or holds a value that is not a
+            number.
+    """
+    parts = [part.strip() for part in str(text).replace(";", ",").split(",")]
+    parts = [part for part in parts if part]
+    if not parts:
+        raise CliError("the vector is empty")
+    values: List[float] = []
+    for part in parts:
+        try:
+            values.append(float(part))
+        except ValueError as error:
+            raise CliError(
+                "invalid value in the vector: {0!r}; expected numbers".format(part)
+            ) from error
+    return values
+
+
+def _resolve_run_input(
+    args: Any, interactive: bool, no_input: bool
+) -> Tuple[str, str]:
+    """Return the kind and the value of the input of the ``run`` command.
+
+    Args:
+        args: The parsed command line arguments.
+        interactive: True when the command may ask questions.
+        no_input: True when questions are disabled.
+
+    Returns:
+        A pair ``(kind, value)`` where kind is ``"image"`` or ``"vector"``.
+
+    Raises:
+        CliError: If both inputs are given, or if no input is given and
+            none can be resolved.
+    """
+    image = getattr(args, "image", None)
+    vector = getattr(args, "vector", None)
+    if image is not None and vector is not None:
+        raise CliError("give either --image or --vector, not both")
+    if image is not None:
+        return "image", str(image)
+    if vector is not None:
+        return "vector", str(vector)
+    if interactive and not no_input:
+        kind = str(ask_choice("Input kind", ["image", "vector"], 0))
+        if kind == "image":
+            path = ask_text("Image path", None)
+            if path:
+                return "image", str(path)
+        else:
+            text = ask_text("Vector values (separated by commas)", None)
+            if text:
+                return "vector", str(text)
+    raise CliError("missing required parameters: image or vector")
+
+
+def _run_input_vector(
+    kind: str, value: str, args: Any, meta: ModelMeta
+) -> np.ndarray:
+    """Return the input vector of the ``run`` command.
+
+    Args:
+        kind: Either ``"image"`` or ``"vector"``.
+        value: The path of the image or the text of the vector.
+        args: The parsed command line arguments.
+        meta: The metadata of the model.
+
+    Returns:
+        The input as a float64 array of shape ``(features,)``.
+
+    Raises:
+        CliError: If the input does not fit the model.
+    """
+    if kind == "image":
+        size = meta.image_size or DEFAULT_IMAGE_SIZE
+        try:
+            vector = load_image(
+                value,
+                size,
+                invert=bool(meta.invert),
+                resize=bool(getattr(args, "resize", False)),
+            )
+        except ImageSizeError as error:
+            raise CliError(str(error)) from error
+        except OSError as error:
+            raise CliError("cannot read the image {0}: {1}".format(value, error)) from error
+    else:
+        values = _parse_vector(value)
+        expected = int(meta.layer_sizes[0])
+        if len(values) != expected:
+            raise CliError(
+                "the vector has {0} values but the model expects {1}".format(
+                    len(values), expected
+                )
+            )
+        vector = np.array(values, dtype=np.float64)
+    return np.asarray(vector, dtype=np.float64).reshape(-1)
+
+
+def cmd_run(args: Any) -> int:
+    """Run one input through a model and print the result (DOCS.md 6.4).
+
+    Args:
+        args: The parsed command line arguments.
+
+    Returns:
+        ``0`` on success.
+    """
+    no_input = bool(getattr(args, "no_input", False))
+    interactive = _interactive(args)
+
+    resolved = resolve_params(
+        {"model": getattr(args, "model", None)},
+        [ParamSpec("model", "Model file", required=True, kind="text")],
+        interactive=interactive,
+        no_input=no_input,
+    )
+    model_path = str(resolved["model"])
+
+    if not os.path.exists(model_path):
+        raise CliError(
+            "model file not found: {0}; create it with 'init' first".format(model_path)
+        )
+
+    kind, value = _resolve_run_input(args, interactive, no_input)
+
+    network, meta = load_model(model_path)
+    if meta.input_kind != kind:
+        raise CliError(
+            "the model takes {0} inputs, but the given input is of the {1} kind".format(
+                meta.input_kind, kind
+            )
+        )
+
+    vector = _run_input_vector(kind, value, args, meta)
+    scores = np.asarray(network.predict_scores(vector), dtype=float).reshape(-1)
+    classes = list(meta.classes)
+
+    if bool(getattr(args, "show_all", False)):
+        for index, name in enumerate(classes):
+            print("{0}  {1}".format(name, _VALUE_FORMAT.format(float(scores[index]))))
+    else:
+        winner = int(np.argmax(scores))
+        print(
+            "{0}  {1}".format(
+                classes[winner], _VALUE_FORMAT.format(float(scores[winner]))
+            )
+        )
     return 0

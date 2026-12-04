@@ -7,7 +7,7 @@ import sys
 from typing import Any, Callable, Dict, Optional, Sequence
 
 from plainnn.plotting import MatplotlibMissingError
-from plainnn.commands import cmd_info, cmd_init, cmd_train
+from plainnn.commands import cmd_evaluate, cmd_info, cmd_init, cmd_run, cmd_train
 from plainnn.storage.model_io import ModelFileError
 from plainnn.ui import CliError
 
@@ -28,6 +28,8 @@ def _register_commands() -> None:
     """Fill the command table with the implemented handlers."""
     COMMANDS["init"] = cmd_init
     COMMANDS["train"] = cmd_train
+    COMMANDS["evaluate"] = cmd_evaluate
+    COMMANDS["run"] = cmd_run
     COMMANDS["info"] = cmd_info
 
 
@@ -182,6 +184,50 @@ def add_train_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_evaluate_options(parser: argparse.ArgumentParser) -> None:
+    """Add the options of ``evaluate`` (DOCS.md 6.3).
+
+    Args:
+        parser: The subparser to extend.
+    """
+    group = parser.add_argument_group("evaluation options")
+    group.add_argument(
+        "--confusion",
+        action="store_true",
+        help="Print the confusion matrix",
+    )
+
+
+def add_run_options(parser: argparse.ArgumentParser) -> None:
+    """Add the options of ``run`` (DOCS.md 6.4).
+
+    Args:
+        parser: The subparser to extend.
+    """
+    group = parser.add_argument_group("input options")
+    group.add_argument(
+        "--image",
+        metavar="PATH",
+        help="Path of the image to run through the network",
+    )
+    group.add_argument(
+        "--vector",
+        metavar="VALUES",
+        help="Input values separated by commas, for example '0,1'",
+    )
+    group.add_argument(
+        "--resize",
+        action="store_true",
+        help="Stretch the image to the model size instead of rejecting it",
+    )
+    group.add_argument(
+        "--show-all",
+        dest="show_all",
+        action="store_true",
+        help="Print every class with its value",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser for the command-line interface."""
     parser = argparse.ArgumentParser(
@@ -212,6 +258,10 @@ def build_parser() -> argparse.ArgumentParser:
             add_init_options(subparser)
         if name == "train":
             add_train_options(subparser)
+        if name == "evaluate":
+            add_evaluate_options(subparser)
+        if name == "run":
+            add_run_options(subparser)
     return parser
 
 
