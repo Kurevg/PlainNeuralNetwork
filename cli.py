@@ -7,6 +7,7 @@ import sys
 from typing import Any, Callable, Dict, Optional, Sequence
 
 from plainnn.plotting import MatplotlibMissingError
+from plainnn.commands import cmd_info, cmd_init
 from plainnn.storage.model_io import ModelFileError
 from plainnn.ui import CliError
 
@@ -21,6 +22,15 @@ __all__ = [
 
 
 COMMANDS: Dict[str, Callable[..., object]] = {}
+
+
+def _register_commands() -> None:
+    """Fill the command table with the implemented handlers."""
+    COMMANDS["init"] = cmd_init
+    COMMANDS["info"] = cmd_info
+
+
+_register_commands()
 
 
 def add_dataset_loading_options(parser: argparse.ArgumentParser) -> None:
@@ -72,6 +82,52 @@ def add_common_flags(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_init_options(parser: argparse.ArgumentParser) -> None:
+    """Add the network and preprocessing options of ``init``.
+
+    Args:
+        parser: The subparser to extend.
+    """
+    group = parser.add_argument_group("network options")
+    group.add_argument(
+        "--hidden",
+        nargs="+",
+        metavar="N",
+        help="Hidden layer sizes (default: 20 20)",
+    )
+    group.add_argument(
+        "--activation",
+        choices=["sigmoid", "tanh", "relu"],
+        help="Hidden activation (default: sigmoid)",
+    )
+    group.add_argument(
+        "--output",
+        choices=["sigmoid", "softmax"],
+        help="Output activation (default: sigmoid)",
+    )
+    group.add_argument(
+        "--init",
+        choices=["xavier", "he", "auto"],
+        help="Weight initialization (default: auto)",
+    )
+    group.add_argument(
+        "--seed",
+        type=int,
+        metavar="N",
+        help="Seed stored in the model (default: random)",
+    )
+    group.add_argument(
+        "--size",
+        metavar="WxH",
+        help="Image size (default: 32x32, images only)",
+    )
+    group.add_argument(
+        "--invert",
+        action="store_true",
+        help="Invert image values (images only)",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser for the command-line interface."""
     parser = argparse.ArgumentParser(
@@ -87,10 +143,19 @@ def build_parser() -> argparse.ArgumentParser:
         ("info", "inspect a model"),
     ):
         subparser = subparsers.add_parser(name, help=help_text)
+        if name == "init":
+            subparser.add_argument(
+                "dataset",
+                nargs="?",
+                metavar="DATASET",
+                help="Dataset used to determine the inputs and the classes",
+            )
         add_model_option(subparser)
         add_common_flags(subparser)
         if name in ("init", "train", "evaluate"):
             add_dataset_loading_options(subparser)
+        if name == "init":
+            add_init_options(subparser)
     return parser
 
 
