@@ -73,11 +73,18 @@ def test_loss_for_output_mapping() -> None:
     assert LOSS_FOR_OUTPUT == {"sigmoid": "mse", "softmax": "cross_entropy"}
 
 
-def _finite_difference_loss_gradient(output_activation, a_last, y_hat, y, epsilon=1e-6):
+def _finite_difference_loss_gradient(
+    output_activation: str,
+    a_last: np.ndarray,
+    y_hat: np.ndarray,
+    y: np.ndarray,
+    epsilon: float = 1e-6,
+) -> np.ndarray:
     """Approximate dJ/da_last of the loss with central differences."""
     gradient = np.zeros_like(a_last, dtype=float)
 
     def loss_at(a: np.ndarray) -> float:
+        """Check that loss at."""
         if output_activation == "sigmoid":
             return compute_loss(output_activation, sigmoid(a), y)
         return compute_loss(output_activation, softmax(a), y)

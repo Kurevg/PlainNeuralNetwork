@@ -17,26 +17,32 @@ class FakeProcess:
     """Minimal stand-in for multiprocessing.Process."""
 
     def __init__(self, alive: bool = False) -> None:
+        """Check that init."""
         self.alive = alive
         self.terminated = False
         self.joined = False
 
     def is_alive(self) -> bool:
+        """Check that is alive."""
         return self.alive
 
     def terminate(self) -> None:
+        """Check that terminate."""
         self.terminated = True
         self.alive = False
 
     def join(self, timeout=None) -> None:
+        """Check that join."""
         self.joined = True
 
 
 def test_matplotlib_available_returns_bool() -> None:
+    """Check that matplotlib available returns bool."""
     assert isinstance(plotting.matplotlib_available(), bool)
 
 
-def test_require_matplotlib_raises_when_missing(monkeypatch) -> None:
+def test_require_matplotlib_raises_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that require matplotlib raises when missing."""
     monkeypatch.setattr(plotting, "matplotlib_available", lambda: False)
     with pytest.raises(RuntimeError) as info:
         plotting.require_matplotlib()
@@ -45,12 +51,14 @@ def test_require_matplotlib_raises_when_missing(monkeypatch) -> None:
     assert isinstance(info.value, plotting.MatplotlibMissingError)
 
 
-def test_require_matplotlib_passes_when_available(monkeypatch) -> None:
+def test_require_matplotlib_passes_when_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that require matplotlib passes when available."""
     monkeypatch.setattr(plotting, "matplotlib_available", lambda: True)
     plotting.require_matplotlib()
 
 
-def test_save_plot_creates_png(tmp_path, monkeypatch) -> None:
+def test_save_plot_creates_png(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that save plot creates png."""
     pytest.importorskip("matplotlib")
     monkeypatch.setenv("MPLBACKEND", "Agg")
     target = tmp_path / "loss.png"
@@ -60,11 +68,13 @@ def test_save_plot_creates_png(tmp_path, monkeypatch) -> None:
     assert target.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-def test_show_plot_uses_stubbed_launcher(monkeypatch) -> None:
+def test_show_plot_uses_stubbed_launcher(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that show plot uses stubbed launcher."""
     pytest.importorskip("matplotlib")
     started = {}
 
     def fake_start(target, args):
+        """Check that fake start."""
         started["target"] = target
         started["args"] = list(args)
         return FakeProcess()
@@ -77,11 +87,13 @@ def test_show_plot_uses_stubbed_launcher(monkeypatch) -> None:
     assert started["args"][1] == "hello"
 
 
-def test_show_plot_history_is_a_plain_list(monkeypatch) -> None:
+def test_show_plot_history_is_a_plain_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that show plot history is a plain list."""
     pytest.importorskip("matplotlib")
     captured = {}
 
     def fake_start(target, args):
+        """Check that fake start."""
         captured["args"] = list(args)
         return FakeProcess()
 
@@ -92,6 +104,7 @@ def test_show_plot_history_is_a_plain_list(monkeypatch) -> None:
 
 
 def test_wait_for_windows_joins_all() -> None:
+    """Check that wait for windows joins all."""
     first = FakeProcess()
     second = FakeProcess()
     plotting.wait_for_windows([first, second])
@@ -99,6 +112,7 @@ def test_wait_for_windows_joins_all() -> None:
 
 
 def test_close_windows_terminates_and_joins() -> None:
+    """Check that close windows terminates and joins."""
     alive = FakeProcess(alive=True)
     finished = FakeProcess(alive=False)
     plotting.close_windows([alive, finished])
@@ -109,6 +123,7 @@ def test_close_windows_terminates_and_joins() -> None:
 
 
 def test_import_does_not_import_matplotlib() -> None:
+    """Check that import does not import matplotlib."""
     code = (
         "import sys; import plainnn.plotting; "
         "print('matplotlib' in sys.modules)"

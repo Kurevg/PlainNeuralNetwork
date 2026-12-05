@@ -98,7 +98,7 @@ class ModelMeta:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "ModelMeta":
+    def from_dict(cls: type, data: Dict[str, Any]) -> "ModelMeta":
         """Return metadata built from a plain dictionary.
 
         Args:

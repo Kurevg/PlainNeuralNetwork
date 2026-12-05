@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List
+from typing import List, Tuple
 
 import pytest
 from PIL import Image
@@ -47,7 +47,11 @@ def _write_csv(path: Path, rows: List[str]) -> None:
     path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
-def _write_png(path: Path, size: int, color=(0, 0, 0, 255)) -> Path:
+def _write_png(
+    path: Path,
+    size: int,
+    color: Tuple[int, int, int, int] = (0, 0, 0, 255),
+) -> Path:
     """Write a PNG file of the given square size.
 
     Args:
@@ -81,7 +85,7 @@ def _accuracy_of(model: Path, dataset: Path) -> str:
     return format_accuracy(correct, len(true_index))
 
 
-def test_evaluate_prints_the_summary_and_the_accuracy(tmp_path: Path, capsys) -> None:
+def test_evaluate_prints_the_summary_and_the_accuracy(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``evaluate`` prints the dataset summary and the accuracy."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -98,7 +102,7 @@ def test_evaluate_prints_the_summary_and_the_accuracy(tmp_path: Path, capsys) ->
     assert _accuracy_of(model, DEFAULT_DATASET) in out
 
 
-def test_evaluate_shows_a_better_accuracy_after_training(tmp_path: Path, capsys) -> None:
+def test_evaluate_shows_a_better_accuracy_after_training(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Training the model raises the accuracy measured by ``evaluate``."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -157,7 +161,7 @@ def test_evaluate_shows_a_better_accuracy_after_training(tmp_path: Path, capsys)
     assert "100.0% (4/4)" in after
 
 
-def test_evaluate_prints_the_confusion_matrix(tmp_path: Path, capsys) -> None:
+def test_evaluate_prints_the_confusion_matrix(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``--confusion`` prints the matrix with the classes as labels."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -199,7 +203,7 @@ def test_evaluate_prints_the_confusion_matrix(tmp_path: Path, capsys) -> None:
     assert printed == expected
 
 
-def test_evaluate_without_the_confusion_matrix(tmp_path: Path, capsys) -> None:
+def test_evaluate_without_the_confusion_matrix(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The matrix is only printed when it is asked for."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -220,7 +224,7 @@ def test_evaluate_without_the_confusion_matrix(tmp_path: Path, capsys) -> None:
     assert "true\\pred" not in capsys.readouterr().out
 
 
-def test_evaluate_with_an_unknown_label_is_an_error(tmp_path: Path, capsys) -> None:
+def test_evaluate_with_an_unknown_label_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Every label of the dataset must be a class of the model."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -237,7 +241,7 @@ def test_evaluate_with_an_unknown_label_is_an_error(tmp_path: Path, capsys) -> N
     assert "Accuracy" not in captured.out
 
 
-def test_evaluate_with_wrong_inputs_is_an_error(tmp_path: Path, capsys) -> None:
+def test_evaluate_with_wrong_inputs_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The number of dataset inputs must match the model."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -253,7 +257,7 @@ def test_evaluate_with_wrong_inputs_is_an_error(tmp_path: Path, capsys) -> None:
     assert "inputs" in captured.err
 
 
-def test_evaluate_without_a_model_is_an_error(tmp_path: Path, capsys) -> None:
+def test_evaluate_without_a_model_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``evaluate`` never creates a model."""
     model = tmp_path / "missing.npz"
     code = cli.main(
@@ -265,7 +269,7 @@ def test_evaluate_without_a_model_is_an_error(tmp_path: Path, capsys) -> None:
     assert not model.exists()
 
 
-def test_run_with_a_vector_prints_the_winning_class(tmp_path: Path, capsys) -> None:
+def test_run_with_a_vector_prints_the_winning_class(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The default output is the winning class and its value."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -283,7 +287,7 @@ def test_run_with_a_vector_prints_the_winning_class(tmp_path: Path, capsys) -> N
     assert len(parts[1].split(".")[1]) == 3
 
 
-def test_run_with_show_all_prints_every_class(tmp_path: Path, capsys) -> None:
+def test_run_with_show_all_prints_every_class(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``--show-all`` prints one line per class, in class order."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -310,7 +314,7 @@ def test_run_with_show_all_prints_every_class(tmp_path: Path, capsys) -> None:
         assert len(value.split(".")[1]) == 3
 
 
-def test_run_with_a_wrong_vector_length_is_an_error(tmp_path: Path, capsys) -> None:
+def test_run_with_a_wrong_vector_length_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The vector needs exactly as many values as the model has inputs."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -325,7 +329,7 @@ def test_run_with_a_wrong_vector_length_is_an_error(tmp_path: Path, capsys) -> N
     assert "2" in captured.err
 
 
-def test_run_with_a_non_numeric_vector_is_an_error(tmp_path: Path, capsys) -> None:
+def test_run_with_a_non_numeric_vector_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Every value of the vector must be a number."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -339,7 +343,7 @@ def test_run_with_a_non_numeric_vector_is_an_error(tmp_path: Path, capsys) -> No
     assert "abc" in captured.err
 
 
-def test_run_with_an_image_on_an_image_model(tmp_path: Path, capsys) -> None:
+def test_run_with_an_image_on_an_image_model(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """An image of the stored size is accepted."""
     folder = tmp_path / "pictures"
     folder.mkdir()
@@ -359,7 +363,7 @@ def test_run_with_an_image_on_an_image_model(tmp_path: Path, capsys) -> None:
 
 
 def test_run_with_an_image_of_the_wrong_size_is_an_error(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:
     """A wrong size is an error when ``--resize`` is not given."""
     folder = tmp_path / "pictures"
@@ -379,7 +383,7 @@ def test_run_with_an_image_of_the_wrong_size_is_an_error(
     assert "8x8" in captured.err
 
 
-def test_run_with_resize_accepts_a_wrong_size(tmp_path: Path, capsys) -> None:
+def test_run_with_resize_accepts_a_wrong_size(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``--resize`` stretches the image to the size of the model."""
     folder = tmp_path / "pictures"
     folder.mkdir()
@@ -406,7 +410,7 @@ def test_run_with_resize_accepts_a_wrong_size(tmp_path: Path, capsys) -> None:
     assert out.split()[0] in ("a", "b")
 
 
-def test_run_with_both_inputs_is_an_error(tmp_path: Path, capsys) -> None:
+def test_run_with_both_inputs_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``--image`` and ``--vector`` cannot be used together."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -430,7 +434,7 @@ def test_run_with_both_inputs_is_an_error(tmp_path: Path, capsys) -> None:
     assert "not both" in captured.err
 
 
-def test_run_without_an_input_is_an_error(tmp_path: Path, capsys) -> None:
+def test_run_without_an_input_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """One of ``--image`` and ``--vector`` is required."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -443,7 +447,7 @@ def test_run_without_an_input_is_an_error(tmp_path: Path, capsys) -> None:
     assert "vector" in captured.err
 
 
-def test_run_without_a_model_is_an_error(tmp_path: Path, capsys) -> None:
+def test_run_without_a_model_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``run`` needs an existing model file."""
     model = tmp_path / "missing.npz"
     code = cli.main(
@@ -456,7 +460,7 @@ def test_run_without_a_model_is_an_error(tmp_path: Path, capsys) -> None:
 
 
 def test_run_with_an_image_on_a_vector_model_is_an_error(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:
     """The kind of the input must match the kind of the model."""
     model = tmp_path / "xor.npz"
@@ -474,7 +478,7 @@ def test_run_with_an_image_on_a_vector_model_is_an_error(
 
 
 def test_run_with_a_vector_on_an_image_model_is_an_error(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:
     """A vector cannot be used with an image model."""
     folder = tmp_path / "pictures"

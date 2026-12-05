@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, List
 
@@ -11,7 +12,7 @@ import pytest
 import cli
 from plainnn.core.metrics import dataset_loss, predict_classes
 from plainnn.loaders import load_dataset
-from plainnn.storage.model_io import load_model
+from plainnn.storage.model_io import load_model, save_model
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATASET = PROJECT_ROOT / "dataset_example.csv"
@@ -47,7 +48,7 @@ def _write_csv(path: Path, rows: List[str]) -> None:
     path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
-def test_train_prints_the_header_and_the_result(tmp_path: Path, capsys) -> None:
+def test_train_prints_the_header_and_the_result(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """A session prints the header, the epochs and the result block."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -92,7 +93,7 @@ def test_train_prints_the_header_and_the_result(tmp_path: Path, capsys) -> None:
     assert "  Time:            " in out
 
 
-def test_train_saves_the_weights_and_the_epoch_counter(tmp_path: Path, capsys) -> None:
+def test_train_saves_the_weights_and_the_epoch_counter(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """A saved session increases ``trained_epochs`` and changes the weights."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -124,7 +125,7 @@ def test_train_saves_the_weights_and_the_epoch_counter(tmp_path: Path, capsys) -
     assert changed
 
 
-def test_two_sessions_accumulate_the_epochs(tmp_path: Path, capsys) -> None:
+def test_two_sessions_accumulate_the_epochs(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Two saved sessions give the sum of their epochs."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -151,7 +152,7 @@ def test_two_sessions_accumulate_the_epochs(tmp_path: Path, capsys) -> None:
 
 
 def test_declining_the_save_keeps_the_file_unchanged(
-    tmp_path: Path, capsys, monkeypatch
+    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Answering ``n`` leaves the model file byte-identical."""
     model = tmp_path / "xor.npz"
@@ -160,6 +161,7 @@ def test_declining_the_save_keeps_the_file_unchanged(
     capsys.readouterr()
 
     def fake_input(prompt: str = "") -> str:
+        """Check that fake input."""
         if "Save weights" in prompt:
             return "n"
         return ""
@@ -175,7 +177,7 @@ def test_declining_the_save_keeps_the_file_unchanged(
 
 
 def test_without_a_terminal_and_without_yes_the_session_does_not_start(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:
     """Without a TTY the session fails before any epoch is trained."""
     model = tmp_path / "xor.npz"
@@ -202,7 +204,7 @@ def test_without_a_terminal_and_without_yes_the_session_does_not_start(
     assert model.read_bytes() == before
 
 
-def test_a_missing_model_file_is_an_error(tmp_path: Path, capsys) -> None:
+def test_a_missing_model_file_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``train`` never creates a model."""
     model = tmp_path / "missing.npz"
     code = cli.main(
@@ -214,7 +216,7 @@ def test_a_missing_model_file_is_an_error(tmp_path: Path, capsys) -> None:
     assert not model.exists()
 
 
-def test_a_dataset_with_wrong_inputs_is_an_error(tmp_path: Path, capsys) -> None:
+def test_a_dataset_with_wrong_inputs_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The number of dataset inputs must match the model."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -239,7 +241,7 @@ def test_a_dataset_with_wrong_inputs_is_an_error(tmp_path: Path, capsys) -> None
     assert "inputs" in captured.err
 
 
-def test_an_unknown_label_is_an_error(tmp_path: Path, capsys) -> None:
+def test_an_unknown_label_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Every label must be a class of the model."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -264,7 +266,7 @@ def test_an_unknown_label_is_an_error(tmp_path: Path, capsys) -> None:
     assert "maybe" in captured.err
 
 
-def test_the_same_options_give_the_same_weights(tmp_path: Path, capsys) -> None:
+def test_the_same_options_give_the_same_weights(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The same model file and the same options are reproducible."""
     first = tmp_path / "first.npz"
     second = tmp_path / "second.npz"
@@ -292,7 +294,7 @@ def test_the_same_options_give_the_same_weights(tmp_path: Path, capsys) -> None:
         assert np.array_equal(old, new)
 
 
-def test_plot_out_writes_a_file(tmp_path: Path, capsys) -> None:
+def test_plot_out_writes_a_file(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``--plot-out`` saves the loss curve as an image file."""
     pytest.importorskip("matplotlib")
     model = tmp_path / "xor.npz"
@@ -319,7 +321,7 @@ def test_plot_out_writes_a_file(tmp_path: Path, capsys) -> None:
     assert target.stat().st_size > 0
 
 
-def test_plot_opens_a_window(tmp_path: Path, capsys, monkeypatch) -> None:
+def test_plot_opens_a_window(tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """``--plot`` starts a plot process before the save question."""
     pytest.importorskip("matplotlib")
     model = tmp_path / "xor.npz"
@@ -365,7 +367,7 @@ def test_plot_opens_a_window(tmp_path: Path, capsys, monkeypatch) -> None:
 
 
 def test_a_higher_loss_after_the_session_is_reported(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:
     """A session that makes the loss worse prints a warning."""
     model = tmp_path / "xor.npz"
@@ -391,7 +393,7 @@ def test_a_higher_loss_after_the_session_is_reported(
     assert "Warning: loss increased" in out
 
 
-def test_the_loss_of_the_result_block_matches_the_model(tmp_path: Path, capsys) -> None:
+def test_the_loss_of_the_result_block_matches_the_model(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The numbers printed after the session belong to the saved model."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -418,7 +420,7 @@ def test_the_loss_of_the_result_block_matches_the_model(tmp_path: Path, capsys) 
     assert "{0:.4f}".format(expected) in out
 
 
-def test_predictions_use_the_saved_weights(tmp_path: Path, capsys) -> None:
+def test_predictions_use_the_saved_weights(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The trained model predicts the dataset better than before."""
     model = tmp_path / "xor.npz"
     _init_model(model)
@@ -449,3 +451,44 @@ def test_predictions_use_the_saved_weights(tmp_path: Path, capsys) -> None:
     data = load_dataset(str(DEFAULT_DATASET))
     predicted = predict_classes(network, data.x)
     assert int(np.sum(predicted == data.y_idx)) > len(data.y_idx) // 2
+
+
+def test_shuffling_differs_between_sessions_with_different_trained_epochs(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    """Two sessions that start at different epochs shuffle differently.
+
+    DOCS.md 10.2 uses ``default_rng([seed, trained_epochs])`` for the
+    permutations, so a session that starts at epoch 0 and one that starts
+    at epoch 100 visit the samples in a different order.
+    """
+    first = tmp_path / "first.npz"
+    second = tmp_path / "second.npz"
+    _init_model(first)
+    _init_model(second)
+
+    network, meta = load_model(str(second))
+    save_model(str(second), network, replace(meta, trained_epochs=100))
+    capsys.readouterr()
+
+    argv = [
+        "train",
+        str(DEFAULT_DATASET),
+        "--epochs",
+        "5",
+        "--lr",
+        "0.3",
+        "--yes",
+        "--no-input",
+    ]
+    assert cli.main(argv + ["--model", str(first)]) == 0
+    assert cli.main(argv + ["--model", str(second)]) == 0
+    capsys.readouterr()
+
+    network_a, _ = load_model(str(first))
+    network_b, _ = load_model(str(second))
+    changed = any(
+        not np.array_equal(old, new)
+        for old, new in zip(network_a.weights, network_b.weights)
+    )
+    assert changed

@@ -203,11 +203,6 @@ def add_train_options(parser: argparse.ArgumentParser) -> None:
         metavar="FILE",
         help="Save the loss curve to a file",
     )
-    group.add_argument(
-        "--keep-plot-windows",
-        action="store_true",
-        help="Keep the plot windows open instead of waiting for them",
-    )
 
 
 def add_evaluate_options(parser: argparse.ArgumentParser) -> None:

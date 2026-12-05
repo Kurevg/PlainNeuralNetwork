@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any, List
+
 import builtins
 
 import pytest
@@ -54,16 +56,17 @@ class FakeInput:
 
 
 @pytest.fixture
-def fake_input(monkeypatch):
+def fake_input(monkeypatch: pytest.MonkeyPatch) -> Any:
     """Return a factory that installs a fake ``input``."""
-    def install(answers):
+    def install(answers: List[str]) -> FakeInput:
+        """Install a fake ``input`` that returns the given answers."""
         fake = FakeInput(answers)
         monkeypatch.setattr(builtins, "input", fake)
         return fake
     return install
 
 
-def test_is_interactive_uses_tty(monkeypatch) -> None:
+def test_is_interactive_uses_tty(monkeypatch: pytest.MonkeyPatch) -> None:
     """Both stdin and stdout must be terminals for an interactive session."""
     monkeypatch.setattr(ui.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setattr(ui.sys.stdout, "isatty", lambda: True, raising=False)
@@ -78,7 +81,7 @@ def test_is_interactive_uses_tty(monkeypatch) -> None:
     assert is_interactive() is False
 
 
-def test_ask_text_uses_default_on_empty(fake_input) -> None:
+def test_ask_text_uses_default_on_empty(fake_input: Any) -> None:
     """An empty answer returns the default, typed text is returned as is."""
     fake = fake_input(["", "  typed  "])
     assert ask_text("Path", "default.csv") == "default.csv"
@@ -86,7 +89,7 @@ def test_ask_text_uses_default_on_empty(fake_input) -> None:
     assert "default.csv" in fake.prompts[0]
 
 
-def test_ask_choice_default_and_retry(fake_input) -> None:
+def test_ask_choice_default_and_retry(fake_input: Any) -> None:
     """Enter takes the default and invalid numbers ask again."""
     fake = fake_input(["", "9", "2"])
     assert ask_choice("Hidden activation", ["sigmoid", "tanh", "relu"], 0) == "sigmoid"
@@ -96,7 +99,7 @@ def test_ask_choice_default_and_retry(fake_input) -> None:
     assert "[1]" in fake.prompts[0]
 
 
-def test_ask_number_validates_kind(fake_input) -> None:
+def test_ask_number_validates_kind(fake_input: Any) -> None:
     """Invalid numbers ask again and the default is used on empty input."""
     fake = fake_input(["abc", "7"])
     assert ask_number("Epochs", 100, "int") == 7
@@ -112,7 +115,7 @@ def test_ask_number_validates_kind(fake_input) -> None:
         ask_number("Epochs", 100, "str")
 
 
-def test_confirm_defaults(fake_input) -> None:
+def test_confirm_defaults(fake_input: Any) -> None:
     """The default is used on empty input and the marker shows the default."""
     fake = fake_input([""])
     assert confirm("Create model?", True) is True
@@ -133,7 +136,7 @@ def test_confirm_defaults(fake_input) -> None:
     assert len(fake.prompts) == 2
 
 
-def test_resolve_params_asks_when_interactive(fake_input) -> None:
+def test_resolve_params_asks_when_interactive(fake_input: Any) -> None:
     """Missing optional values are asked for in an interactive session."""
     fake_input(["chosen.csv"])
     specs = [ParamSpec(name="dataset", prompt="Dataset", default="default.csv")]
@@ -141,7 +144,7 @@ def test_resolve_params_asks_when_interactive(fake_input) -> None:
     assert values["dataset"] == "chosen.csv"
 
 
-def test_resolve_params_uses_default_with_no_input(fake_input) -> None:
+def test_resolve_params_uses_default_with_no_input(fake_input: Any) -> None:
     """``--no-input`` disables the questions and uses the defaults."""
     fake = fake_input([])
     specs = [ParamSpec(name="dataset", prompt="Dataset", default="default.csv")]
@@ -150,7 +153,7 @@ def test_resolve_params_uses_default_with_no_input(fake_input) -> None:
     assert fake.prompts == []
 
 
-def test_resolve_params_uses_default_without_tty(fake_input) -> None:
+def test_resolve_params_uses_default_without_tty(fake_input: Any) -> None:
     """Without a terminal the behavior is the same as with ``--no-input``."""
     fake = fake_input([])
     specs = [ParamSpec(name="dataset", prompt="Dataset", default="default.csv")]
@@ -159,7 +162,7 @@ def test_resolve_params_uses_default_without_tty(fake_input) -> None:
     assert fake.prompts == []
 
 
-def test_resolve_params_keeps_given_values(fake_input) -> None:
+def test_resolve_params_keeps_given_values(fake_input: Any) -> None:
     """Values that are already known are never asked for."""
     fake = fake_input([])
     specs = [ParamSpec(name="dataset", prompt="Dataset", default="default.csv")]
@@ -168,7 +171,7 @@ def test_resolve_params_keeps_given_values(fake_input) -> None:
     assert fake.prompts == []
 
 
-def test_resolve_params_reports_all_missing(fake_input) -> None:
+def test_resolve_params_reports_all_missing(fake_input: Any) -> None:
     """Every missing required parameter is listed in the error."""
     fake_input([])
     specs = [
@@ -184,7 +187,7 @@ def test_resolve_params_reports_all_missing(fake_input) -> None:
     assert "dataset" in str(excinfo.value)
 
 
-def test_require_confirmation_rows(fake_input) -> None:
+def test_require_confirmation_rows(fake_input: Any) -> None:
     """The table of DOCS.md 4.2 is implemented."""
     fake_input([""])
     assert require_confirmation("Create model?", True, False, True) is True
@@ -208,10 +211,12 @@ def test_format_helpers_delegate() -> None:
 
     class FakeNetwork:
         def describe(self) -> str:
+            """Check that describe."""
             return "Network: 2 -> 2"
 
     class FakeDataset:
         def summary(self) -> str:
+            """Check that summary."""
             return "Dataset: data.csv | 4 samples"
 
     assert format_config_block(FakeNetwork()) == "Network: 2 -> 2"

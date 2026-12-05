@@ -202,7 +202,7 @@ class Dataset:
 
     @classmethod
     def from_labels(
-        cls,
+        cls: type,
         x: np.ndarray,
         labels: Iterable[str],
         classes: Optional[Sequence[str]] = None,

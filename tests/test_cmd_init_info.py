@@ -28,7 +28,7 @@ def _write_images(directory: Path, size: int = 8) -> None:
     Image.new("RGB", (size, size), (0, 0, 0)).save(str(directory / "b.png"))
 
 
-def test_init_with_default_dataset(tmp_path: Path, capsys) -> None:
+def test_init_with_default_dataset(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``init`` without a dataset uses the example CSV next to ``cli.py``."""
     model = tmp_path / "model.npz"
     code = cli.main(["init", "--model", str(model), "--yes"])
@@ -45,7 +45,7 @@ def test_init_with_default_dataset(tmp_path: Path, capsys) -> None:
     assert "Seed:" in captured.out
 
 
-def test_init_with_all_parameters(tmp_path: Path, capsys) -> None:
+def test_init_with_all_parameters(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Every network option is accepted and shows up in the configuration."""
     model = tmp_path / "model.npz"
     code = cli.main(
@@ -125,13 +125,14 @@ def test_overwrite_with_yes(tmp_path: Path) -> None:
     assert meta.layer_sizes == [2, 5, 2]
 
 
-def test_overwrite_declined_by_the_user(tmp_path: Path, capsys, monkeypatch) -> None:
+def test_overwrite_declined_by_the_user(tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """Answering ``n`` leaves the existing file unchanged."""
     model = tmp_path / "model.npz"
     assert cli.main(["init", "--model", str(model), "--yes", "--no-input"]) == 0
     before = model.read_bytes()
 
     def fake_input(prompt: str = "") -> str:
+        """Check that fake input."""
         if "Overwrite?" in prompt:
             return "n"
         return ""
@@ -144,7 +145,7 @@ def test_overwrite_declined_by_the_user(tmp_path: Path, capsys, monkeypatch) -> 
     assert "unchanged" in captured.out
 
 
-def test_overwrite_without_terminal_and_without_yes(tmp_path: Path, capsys) -> None:
+def test_overwrite_without_terminal_and_without_yes(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Without a terminal the confirmation cannot be asked."""
     model = tmp_path / "model.npz"
     assert cli.main(["init", "--model", str(model), "--yes", "--no-input"]) == 0
@@ -180,7 +181,7 @@ def test_init_of_an_image_dataset_stores_preprocessing(tmp_path: Path) -> None:
     assert meta.layer_sizes == [64, 20, 20, 2]
 
 
-def test_info_prints_the_facts_of_a_model(tmp_path: Path, capsys) -> None:
+def test_info_prints_the_facts_of_a_model(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """``info`` shows the configuration, the classes and the seed."""
     model = tmp_path / "model.npz"
     assert (
@@ -214,7 +215,7 @@ def test_info_prints_the_facts_of_a_model(tmp_path: Path, capsys) -> None:
     assert "Trained epochs: 0" in out
 
 
-def test_info_of_a_missing_file_is_an_error(tmp_path: Path, capsys) -> None:
+def test_info_of_a_missing_file_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """A missing model file gives a short error and the code 1."""
     code = cli.main(["info", "--model", str(tmp_path / "missing.npz")])
     captured = capsys.readouterr()
@@ -222,7 +223,7 @@ def test_info_of_a_missing_file_is_an_error(tmp_path: Path, capsys) -> None:
     assert "missing.npz" in captured.err
 
 
-def test_info_without_model_is_an_error(capsys) -> None:
+def test_info_without_model_is_an_error(capsys: pytest.CaptureFixture) -> None:
     """``info`` needs a model file."""
     code = cli.main(["info", "--no-input"])
     captured = capsys.readouterr()
@@ -230,7 +231,7 @@ def test_info_without_model_is_an_error(capsys) -> None:
     assert "model" in captured.err
 
 
-def test_init_without_model_is_an_error(capsys) -> None:
+def test_init_without_model_is_an_error(capsys: pytest.CaptureFixture) -> None:
     """``init`` needs a model file."""
     code = cli.main(["init", "--no-input"])
     captured = capsys.readouterr()

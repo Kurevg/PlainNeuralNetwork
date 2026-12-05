@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import json
 
 import numpy as np
@@ -51,7 +53,8 @@ def make_network(meta: ModelMeta, seed: int = 3) -> Network:
     return network
 
 
-def test_round_trip_preserves_weights_biases_and_meta(tmp_path):
+def test_round_trip_preserves_weights_biases_and_meta(tmp_path: Path) -> None:
+    """Check that round trip preserves weights biases and meta."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -70,7 +73,8 @@ def test_round_trip_preserves_weights_biases_and_meta(tmp_path):
     assert loaded_network.output_activation == meta.output_activation
 
 
-def test_round_trip_keeps_vector_kind_without_image_size(tmp_path):
+def test_round_trip_keeps_vector_kind_without_image_size(tmp_path: Path) -> None:
+    """Check that round trip keeps vector kind without image size."""
     meta = make_meta(input_kind="vector", image_size=None, invert=False)
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -83,7 +87,8 @@ def test_round_trip_keeps_vector_kind_without_image_size(tmp_path):
     assert loaded_meta.invert is False
 
 
-def test_saved_file_uses_documented_keys(tmp_path):
+def test_saved_file_uses_documented_keys(tmp_path: Path) -> None:
+    """Check that saved file uses documented keys."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -103,7 +108,8 @@ def test_saved_file_uses_documented_keys(tmp_path):
     assert data["trained_epochs"] == 7
 
 
-def test_shape_mismatch_is_an_error(tmp_path):
+def test_shape_mismatch_is_an_error(tmp_path: Path) -> None:
+    """Check that shape mismatch is an error."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -119,7 +125,8 @@ def test_shape_mismatch_is_an_error(tmp_path):
         load_model(str(path))
 
 
-def test_missing_key_is_an_error(tmp_path):
+def test_missing_key_is_an_error(tmp_path: Path) -> None:
+    """Check that missing key is an error."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -135,7 +142,8 @@ def test_missing_key_is_an_error(tmp_path):
         load_model(str(path))
 
 
-def test_tampered_meta_is_an_error(tmp_path):
+def test_tampered_meta_is_an_error(tmp_path: Path) -> None:
+    """Check that tampered meta is an error."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -151,7 +159,8 @@ def test_tampered_meta_is_an_error(tmp_path):
         load_model(str(path))
 
 
-def test_unsupported_format_version_is_an_error(tmp_path):
+def test_unsupported_format_version_is_an_error(tmp_path: Path) -> None:
+    """Check that unsupported format version is an error."""
     meta = make_meta(format_version=99)
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -161,7 +170,8 @@ def test_unsupported_format_version_is_an_error(tmp_path):
         load_model(str(path))
 
 
-def test_file_that_is_not_a_model_is_rejected(tmp_path):
+def test_file_that_is_not_a_model_is_rejected(tmp_path: Path) -> None:
+    """Check that file that is not a model is rejected."""
     path = tmp_path / "not-a-model.npz"
     np.savez(str(path), something=np.zeros(3))
 
@@ -169,7 +179,8 @@ def test_file_that_is_not_a_model_is_rejected(tmp_path):
         load_model(str(path))
 
 
-def test_non_npz_file_is_rejected(tmp_path):
+def test_non_npz_file_is_rejected(tmp_path: Path) -> None:
+    """Check that non npz file is rejected."""
     path = tmp_path / "plain.txt"
     path.write_text("this is not a model file", encoding="utf-8")
 
@@ -177,14 +188,16 @@ def test_non_npz_file_is_rejected(tmp_path):
         load_model(str(path))
 
 
-def test_missing_file_is_rejected(tmp_path):
+def test_missing_file_is_rejected(tmp_path: Path) -> None:
+    """Check that missing file is rejected."""
     path = tmp_path / "absent.npz"
 
     with pytest.raises(ModelFileError):
         load_model(str(path))
 
 
-def test_pickled_content_is_rejected(tmp_path):
+def test_pickled_content_is_rejected(tmp_path: Path) -> None:
+    """Check that pickled content is rejected."""
     path = tmp_path / "pickled.npz"
     payload = {"meta": np.array({"a": 1}, dtype=object)}
     with open(path, "wb") as stream:
@@ -194,7 +207,8 @@ def test_pickled_content_is_rejected(tmp_path):
         load_model(str(path))
 
 
-def test_save_replaces_existing_content(tmp_path):
+def test_save_replaces_existing_content(tmp_path: Path) -> None:
+    """Check that save replaces existing content."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -215,7 +229,8 @@ def test_save_replaces_existing_content(tmp_path):
     assert loaded_network.layer_sizes == [3, 5, 2]
 
 
-def test_save_leaves_no_temporary_files(tmp_path):
+def test_save_leaves_no_temporary_files(tmp_path: Path) -> None:
+    """Check that save leaves no temporary files."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "model.npz"
@@ -226,7 +241,8 @@ def test_save_leaves_no_temporary_files(tmp_path):
     assert names == ["model.npz"]
 
 
-def test_failed_write_leaves_no_temporary_files(tmp_path):
+def test_failed_write_leaves_no_temporary_files(tmp_path: Path) -> None:
+    """Check that failed write leaves no temporary files."""
     meta = make_meta()
     network = make_network(meta)
     path = tmp_path / "missing-dir" / "model.npz"

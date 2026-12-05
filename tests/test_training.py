@@ -17,6 +17,7 @@ class CountingNetwork:
     layer_sizes = [2, 2]
 
     def __init__(self) -> None:
+        """Check that init."""
         self.batches: List[np.ndarray] = []
         self.seen: List[int] = []
         self.learning_rates: List[float] = []
@@ -183,6 +184,7 @@ def test_callback_is_called_once_per_epoch() -> None:
     calls = []
 
     def on_epoch(epoch: int, epochs: int, mean_loss: float) -> None:
+        """Check that on epoch."""
         calls.append((epoch, epochs, mean_loss))
 
     history = train(

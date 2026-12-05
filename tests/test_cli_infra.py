@@ -45,18 +45,19 @@ def test_option_helpers_can_be_used_on_a_standalone_parser() -> None:
     assert args.label_from == "name"
 
 
-def test_no_command_prints_help_and_returns_two(capsys) -> None:
+def test_no_command_prints_help_and_returns_two(capsys: pytest.CaptureFixture) -> None:
     """Without a command the help text is printed and the code is 2."""
     code = cli.main([])
     assert code == 2
     assert "usage" in capsys.readouterr().out.lower()
 
 
-def test_run_command_returns_zero_on_success(capsys) -> None:
+def test_run_command_returns_zero_on_success(capsys: pytest.CaptureFixture) -> None:
     """A successful command returns 0 without printing an error."""
     calls = []
 
-    def handler(args):
+    def handler(args) -> None:
+        """Check that handler."""
         calls.append(args)
 
     assert cli.run_command(handler, "value") == 0
@@ -64,9 +65,10 @@ def test_run_command_returns_zero_on_success(capsys) -> None:
     assert capsys.readouterr().err == ""
 
 
-def test_run_command_turns_cli_error_into_message(capsys) -> None:
+def test_run_command_turns_cli_error_into_message(capsys: pytest.CaptureFixture) -> None:
     """A CliError is printed to stderr without a traceback."""
-    def handler(args):
+    def handler(args) -> None:
+        """Check that handler."""
         raise CliError("something went wrong")
 
     assert cli.run_command(handler, None) == 1
@@ -79,9 +81,10 @@ def test_run_command_turns_cli_error_into_message(capsys) -> None:
     "error",
     [ValueError("bad value"), FileNotFoundError("no such file")],
 )
-def test_run_command_handles_expected_errors(error, capsys) -> None:
+def test_run_command_handles_expected_errors(error: Exception, capsys: pytest.CaptureFixture) -> None:
     """ValueError and FileNotFoundError are user errors as well."""
-    def handler(args):
+    def handler(args) -> None:
+        """Check that handler."""
         raise error
 
     assert cli.run_command(handler, None) == 1
@@ -90,16 +93,18 @@ def test_run_command_handles_expected_errors(error, capsys) -> None:
 
 def test_run_command_does_not_swallow_unexpected_errors() -> None:
     """Unexpected exceptions are not swallowed."""
-    def handler(args):
+    def handler(args) -> None:
+        """Check that handler."""
         raise KeyError("unexpected")
 
     with pytest.raises(KeyError):
         cli.run_command(handler, None)
 
 
-def test_main_reports_cli_error_from_a_command(capsys, monkeypatch) -> None:
+def test_main_reports_cli_error_from_a_command(capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """A command raising CliError makes main return 1 and print the message."""
-    def handler(args):
+    def handler(args) -> None:
+        """Check that handler."""
         raise CliError("missing required parameters: model")
 
     monkeypatch.setitem(cli.COMMANDS, "info", handler)
@@ -109,11 +114,12 @@ def test_main_reports_cli_error_from_a_command(capsys, monkeypatch) -> None:
     assert captured.out == ""
 
 
-def test_main_returns_zero_for_a_successful_command(capsys, monkeypatch) -> None:
+def test_main_returns_zero_for_a_successful_command(capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """A command that does nothing succeeds."""
     seen = []
 
-    def handler(args):
+    def handler(args) -> None:
+        """Check that handler."""
         seen.append(args.command)
 
     monkeypatch.setitem(cli.COMMANDS, "info", handler)

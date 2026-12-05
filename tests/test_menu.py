@@ -105,7 +105,7 @@ class InputInstaller:
 
 
 @pytest.fixture
-def scripted(monkeypatch) -> InputInstaller:
+def scripted(monkeypatch: pytest.MonkeyPatch) -> InputInstaller:
     """Install a scripted ``input`` and an interactive session.
 
     Args:
@@ -164,7 +164,7 @@ def _full_script(model: Path) -> List[str]:
 
 
 def test_menu_creates_trains_evaluates_runs_and_infos(
-    tmp_path: Path, capsys, scripted
+    tmp_path: Path, capsys: pytest.CaptureFixture, scripted: InputInstaller
 ) -> None:
     """A full menu session runs every command and leaves with 0."""
     model = tmp_path / "xor.npz"
@@ -181,7 +181,7 @@ def test_menu_creates_trains_evaluates_runs_and_infos(
 
 
 def test_menu_shows_the_numbered_items_and_the_current_model(
-    tmp_path: Path, capsys, scripted
+    tmp_path: Path, capsys: pytest.CaptureFixture, scripted: InputInstaller
 ) -> None:
     """The menu shows the items of DOCS.md 5 and the current model."""
     model = tmp_path / "xor.npz"
@@ -201,7 +201,7 @@ def test_menu_shows_the_numbered_items_and_the_current_model(
     assert "Current model: {0}".format(model) in captured.out
 
 
-def test_menu_remembers_the_dataset_path(tmp_path: Path, capsys, scripted) -> None:
+def test_menu_remembers_the_dataset_path(tmp_path: Path, capsys: pytest.CaptureFixture, scripted: InputInstaller) -> None:
     """The dataset path is asked once and offered as the default."""
     model = tmp_path / "xor.npz"
     answers = scripted(_full_script(model))
@@ -213,7 +213,7 @@ def test_menu_remembers_the_dataset_path(tmp_path: Path, capsys, scripted) -> No
     assert "Dataset:" in captured.out
 
 
-def test_menu_item_six_selects_the_model_file(tmp_path: Path, capsys, scripted) -> None:
+def test_menu_item_six_selects_the_model_file(tmp_path: Path, capsys: pytest.CaptureFixture, scripted: InputInstaller) -> None:
     """Item 6 asks for the model file again."""
     model = tmp_path / "xor.npz"
     other = tmp_path / "other.npz"
@@ -233,7 +233,7 @@ def test_menu_item_six_selects_the_model_file(tmp_path: Path, capsys, scripted) 
     assert "Current model: {0}".format(other) in captured.out
 
 
-def test_menu_survives_an_error_inside_a_command(tmp_path: Path, capsys, scripted) -> None:
+def test_menu_survives_an_error_inside_a_command(tmp_path: Path, capsys: pytest.CaptureFixture, scripted: InputInstaller) -> None:
     """An error of a command is printed and the menu continues."""
     model = tmp_path / "xor.npz"
     scripted(
@@ -266,7 +266,7 @@ def test_menu_survives_an_error_inside_a_command(tmp_path: Path, capsys, scripte
 
 
 def test_menu_closes_the_plot_windows_on_exit(
-    tmp_path: Path, capsys, monkeypatch, scripted
+    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch, scripted: InputInstaller
 ) -> None:
     """The plot windows stay open while the menu runs and are closed on exit."""
     pytest.importorskip("matplotlib")
@@ -312,7 +312,7 @@ def test_menu_closes_the_plot_windows_on_exit(
     assert process.joined
 
 
-def test_menu_exits_on_end_of_input(tmp_path: Path, capsys, monkeypatch, scripted) -> None:
+def test_menu_exits_on_end_of_input(tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch, scripted: InputInstaller) -> None:
     """A closed input stream leaves the menu cleanly."""
     def raise_eof(prompt: str = "") -> str:
         """Close the input stream.
@@ -334,7 +334,7 @@ def test_menu_exits_on_end_of_input(tmp_path: Path, capsys, monkeypatch, scripte
 
 
 def test_menu_exits_on_keyboard_interrupt(
-    tmp_path: Path, capsys, monkeypatch, scripted
+    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch, scripted: InputInstaller
 ) -> None:
     """Ctrl-C leaves the menu cleanly."""
     def raise_interrupt(prompt: str = "") -> str:
@@ -357,7 +357,7 @@ def test_menu_exits_on_keyboard_interrupt(
 
 
 def test_main_without_arguments_and_without_a_tty_prints_help(
-    capsys, monkeypatch
+    capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Without a terminal the help text is printed and the code is not 0."""
     monkeypatch.setattr(cli, "is_interactive", lambda: False)
@@ -368,7 +368,7 @@ def test_main_without_arguments_and_without_a_tty_prints_help(
 
 
 def test_main_without_arguments_in_a_terminal_opens_the_menu(
-    capsys, monkeypatch
+    capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """In a terminal the menu is opened instead of the help text."""
     calls = []

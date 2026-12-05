@@ -8,6 +8,8 @@ import shlex
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+import pytest
+
 import cli
 from plainnn import plotting
 from plainnn.storage.model_io import load_model
@@ -103,7 +105,7 @@ def _command_arguments(line: str) -> List[str]:
     return parts[2:]
 
 
-def _run(command: str, arguments: List[str], root: Path, capsys) -> Tuple[int, str]:
+def _run(command: str, arguments: List[str], root: Path, capsys: pytest.CaptureFixture) -> Tuple[int, str]:
     """Run one command in ``root`` and return its exit code and output.
 
     Args:
@@ -141,7 +143,7 @@ def _parse_scores(output: str) -> Dict[str, float]:
     return scores
 
 
-def test_readme_xor_sequence_reaches_full_accuracy(tmp_path: Path, capsys) -> None:
+def test_readme_xor_sequence_reaches_full_accuracy(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """The XOR commands of the README run and reach 100% accuracy."""
     commands = _command_lines(XOR_SECTION)
     assert commands, "no python cli.py commands found in the XOR section"
@@ -211,8 +213,9 @@ def _write_digit(path: Path, value: int, size: int = 8) -> None:
     picture.save(str(path))
 
 
-def test_readme_images_sequence_runs(tmp_path: Path, capsys, monkeypatch) -> None:
+def test_readme_images_sequence_runs(tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """The commands of the "own images" section run on small pictures."""
+    pytest.importorskip("matplotlib")
     monkeypatch.setattr(plotting, "_start_process", lambda target, args: FakeProcess())
     images = tmp_path / "images"
     images.mkdir()
@@ -248,7 +251,7 @@ def test_readme_images_sequence_runs(tmp_path: Path, capsys, monkeypatch) -> Non
 
 
 def test_init_without_dataset_uses_the_example_next_to_cli(
-    tmp_path: Path, capsys, monkeypatch
+    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``init`` finds ``dataset_example.csv`` next to ``cli.py``."""
     monkeypatch.chdir(tmp_path)

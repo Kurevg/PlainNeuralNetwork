@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Callable
+
 import numpy as np
 import pytest
 
@@ -105,7 +107,11 @@ def test_softmax_is_stable_for_large_inputs() -> None:
     assert np.allclose(result.sum(axis=0), np.ones(1))
 
 
-def _finite_difference_derivative(function, a: np.ndarray, epsilon: float = 1e-6):
+def _finite_difference_derivative(
+    function: Callable[[np.ndarray], np.ndarray],
+    a: np.ndarray,
+    epsilon: float = 1e-6,
+) -> np.ndarray:
     """Approximate the derivative of ``function`` at ``a`` with central differences."""
     gradient = np.zeros_like(a, dtype=float)
     for index in np.ndindex(a.shape):
